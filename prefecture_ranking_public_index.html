@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>都道府県別 特例子会社数ランキング（令和6年6月1日現在）</title>
+  <meta name="description" content="厚生労働省 資料を基に作成した都道府県別の特例子会社数ランキング。地図風グリッドとランキング表を同時に表示。" />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html,body{background:#fff}
+    .tabular-nums{font-variant-numeric: tabular-nums;}
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- React 18 / ReactDOM (UMD globals) -->
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+
+  <script>
+    const { useMemo, useState } = React;
+
+    // データ（令和6年6月1日現在・厚労省「特例子会社一覧」集計／岩手県は0社で補完）
+    const prefectures = [
+      { name: "北海道", value: 7 },
+      { name: "青森県", value: 1 }, { name: "岩手県", value: 0 }, { name: "宮城県", value: 5 }, { name: "秋田県", value: 1 }, { name: "山形県", value: 1 }, { name: "福島県", value: 5 },
+      { name: "茨城県", value: 5 }, { name: "栃木県", value: 4 }, { name: "群馬県", value: 11 }, { name: "埼玉県", value: 28 }, { name: "千葉県", value: 19 }, { name: "東京都", value: 195 }, { name: "神奈川県", value: 50 },
+      { name: "新潟県", value: 3 }, { name: "富山県", value: 6 }, { name: "石川県", value: 2 }, { name: "福井県", value: 1 }, { name: "山梨県", value: 2 }, { name: "長野県", value: 4 },
+      { name: "岐阜県", value: 10 }, { name: "静岡県", value: 12 }, { name: "愛知県", value: 34 }, { name: "三重県", value: 7 },
+      { name: "滋賀県", value: 5 }, { name: "京都府", value: 14 }, { name: "大阪府", value: 56 }, { name: "兵庫県", value: 27 }, { name: "奈良県", value: 3 }, { name: "和歌山県", value: 2 },
+      { name: "鳥取県", value: 6 }, { name: "島根県", value: 2 }, { name: "岡山県", value: 8 }, { name: "広島県", value: 19 }, { name: "山口県", value: 2 },
+      { name: "徳島県", value: 2 }, { name: "香川県", value: 4 }, { name: "愛媛県", value: 9 }, { name: "高知県", value: 1 },
+      { name: "福岡県", value: 18 }, { name: "佐賀県", value: 2 }, { name: "長崎県", value: 2 }, { name: "熊本県", value: 4 }, { name: "大分県", value: 8 }, { name: "宮崎県", value: 4 }, { name: "鹿児島県", value: 2 }, { name: "沖縄県", value: 1 }
+    ];
+
+    // タイルグリッド座標（概略配置）
+    const tilePositions = {
+      北海道:[6,0], 青森県:[6,1], 岩手県:[7,1], 宮城県:[8,1], 秋田県:[5,1], 山形県:[7,2], 福島県:[8,2],
+      茨城県:[9,3], 栃木県:[8,3], 群馬県:[7,3], 埼玉県:[8,4], 千葉県:[9,4], 東京都:[8,5], 神奈川県:[9,5],
+      新潟県:[6,3], 富山県:[5,4], 石川県:[4,4], 福井県:[4,5], 山梨県:[7,5], 長野県:[6,5],
+      岐阜県:[5,6], 静岡県:[7,6], 愛知県:[6,6], 三重県:[6,7],
+      滋賀県:[5,7], 京都府:[4,6], 大阪府:[5,8], 兵庫県:[4,7], 奈良県:[6,8], 和歌山県:[6,9],
+      鳥取県:[3,7], 島根県:[2,7], 岡山県:[3,8], 広島県:[2,8], 山口県:[1,8],
+      徳島県:[5,9], 香川県:[4,9], 愛媛県:[3,9], 高知県:[4,10],
+      福岡県:[1,9], 佐賀県:[0,9], 長崎県:[0,10], 熊本県:[2,10], 大分県:[2,9], 宮崎県:[3,10], 鹿児島県:[3,11],
+      沖縄県:[1,12]
+    };
+
+    function rankData(list){
+      const locale = (a,b)=> a.name.localeCompare(b.name, "ja");
+      const sorted = [...list].sort((a,b)=> b.value - a.value || locale(a,b));
+      let rank = 1, last = null;
+      return sorted.map((d,i)=>{
+        if(last === null || d.value !== last){ rank = i+1; last = d.value; }
+        return { ...d, rank };
+      });
+    }
+
+    function colorForRank(rank){
+      if(rank<=3) return "bg-rose-500 text-white";      // 1-3位
+      if(rank<=5) return "bg-amber-400 text-black";     // 4-5位
+      if(rank<=10) return "bg-emerald-300 text-black";  // 6-10位
+      if(rank<=20) return "bg-sky-200 text-black";      // 11-20位
+      return "bg-zinc-200 text-black";                  // 21位以下
+    }
+
+    function Badge({children,className=""}){
+      return React.createElement('span', { className: `px-2 py-1 rounded-full text-xs font-semibold shadow-sm ${className}` }, children);
+    }
+
+    function App(){
+      const [query,setQuery] = useState("");
+      const ranked = useMemo(()=> rankData(prefectures), []);
+      const total = useMemo(()=> ranked.reduce((s,d)=>s+d.value,0), [ranked]);
+      const filtered = useMemo(()=> ranked.filter(d=> d.name.includes(query)), [ranked,query]);
+
+      const cell = 44; // タイルサイズ(px)
+      const gridWidth = 11; // 横のタイル数
+
+      return (
+        React.createElement('div', { className:'min-h-screen bg-white' },
+          React.createElement('header', { className:'w-full border-b' },
+            React.createElement('div', { className:'mx-auto max-w-6xl py-6' },
+              React.createElement('h1', { className:'text-3xl font-bold' }, '都道府県別 特例子会社数ランキング'),
+              React.createElement('p', { className:'text-sm text-zinc-600 mt-1' }, `令和6年6月1日現在（厚生労働省資料ベース・合計 ${total.toLocaleString()} 社）`)
+            )
+          ),
+          React.createElement('div', { className:'mx-auto max-w-6xl py-4 flex items-center gap-3' },
+            React.createElement('input', {
+              className:'w-64 border rounded-lg px-3 py-2 text-sm',
+              placeholder:'都道府県で検索（例：東、東京）',
+              value:query,
+              onChange:e=>setQuery(e.target.value)
+            }),
+            React.createElement('div', { className:'flex items-center gap-2 text-xs text-zinc-600' },
+              React.createElement(Badge, { className:'bg-rose-500 text-white' }, '1–3位'),
+              React.createElement(Badge, { className:'bg-amber-400' }, '4–5位'),
+              React.createElement(Badge, { className:'bg-emerald-300' }, '6–10位'),
+              React.createElement(Badge, { className:'bg-sky-200' }, '11–20位'),
+              React.createElement(Badge, { className:'bg-zinc-200' }, '21位以下'),
+            )
+          ),
+          React.createElement('main', { className:'mx-auto max-w-6xl grid md:grid-cols-2 gap-6' },
+            React.createElement('section', { className:'p-4 rounded-2xl border shadow-sm' },
+              React.createElement('h2', { className:'font-semibold mb-3' }, '地図風グリッド'),
+              React.createElement('div', { className:'relative', style:{height: 13*cell+"px", width: gridWidth*cell+"px"} },
+                ranked.map(d=>{
+                  const pos = tilePositions[d.name];
+                  if(!pos) return null;
+                  const [x,y] = pos;
+                  return React.createElement('div', {
+                    key:d.name,
+                    className:`absolute rounded-xl border flex flex-col items-center justify-center text-[10px] ${colorForRank(d.rank)} shadow-sm`,
+                    style:{left:(x*cell)+"px", top:(y*cell)+"px", width:(cell-4)+"px", height:(cell-4)+"px"}
+                  },
+                    React.createElement('div', { className:'leading-none mb-0.5' }, `${d.rank}位`),
+                    React.createElement('div', { className:'font-semibold leading-tight' }, d.name),
+                    React.createElement('div', { className:'opacity-80 leading-none' }, `${d.value}社`),
+                  );
+                })
+              ),
+              React.createElement('p', { className:'text-xs text-zinc-500 mt-2' }, '※ 配置は見やすさ重視の概略グリッド（厳密な地理位置ではありません）。')
+            ),
+            React.createElement('section', { className:'p-4 rounded-2xl border shadow-sm' },
+              React.createElement('h2', { className:'font-semibold mb-3' }, 'ランキング一覧'),
+              React.createElement('div', { className:'max-h-[70vh] overflow-auto rounded-xl border' },
+                React.createElement('table', { className:'w-full text-sm' },
+                  React.createElement('thead', { className:'sticky top-0 bg-zinc-50 text-zinc-700' },
+                    React.createElement('tr', null,
+                      React.createElement('th', { className:'px-3 py-2 text-left' }, '順位'),
+                      React.createElement('th', { className:'px-3 py-2 text-left' }, '都道府県'),
+                      React.createElement('th', { className:'px-3 py-2 text-right' }, '社数'),
+                    )
+                  ),
+                  React.createElement('tbody', null,
+                    (query? filtered : ranked).map((d,i)=> (
+                      React.createElement('tr', { key:d.name, className: i%2? 'bg-white':'bg-zinc-50/60' },
+                        React.createElement('td', { className:'px-3 py-2' }, React.createElement(Badge, { className: colorForRank(d.rank) }, `${d.rank}位`)),
+                        React.createElement('td', { className:'px-3 py-2 font-medium' }, d.name),
+                        React.createElement('td', { className:'px-3 py-2 text-right tabular-nums' }, `${d.value.toLocaleString()} 社`),
+                      )
+                    ))
+                  ),
+                  React.createElement('tfoot', null,
+                    React.createElement('tr', { className:'bg-zinc-50' },
+                      React.createElement('td', { className:'px-3 py-2 font-semibold' }, '合計'),
+                      React.createElement('td', null),
+                      React.createElement('td', { className:'px-3 py-2 text-right font-semibold' }, `${total.toLocaleString()} 社`),
+                    )
+                  )
+                )
+              )
+            )
+          ),
+          React.createElement('footer', { className:'mx-auto max-w-6xl py-6 text-xs text-zinc-500' },
+            '出典：厚生労働省「特例子会社一覧（令和6年6月1日現在）」／データは同資料から集計（岩手県は0社として補完）。')
+        )
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('app')).render(React.createElement(App));
+  </script>
+</body>
+</html>
